@@ -28,6 +28,7 @@ use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IUserManager;
+use OCP\Server;
 use OCP\Share\IShare;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -76,6 +77,7 @@ class FederatedShareProviderReshareRemoteTest extends \Test\TestCase {
 			$this->gsConfig,
 			$this->cloudFederationProviderManager,
 			$this->logger,
+			Server::get(ITimeFactory::class),
 		);
 	}
 
