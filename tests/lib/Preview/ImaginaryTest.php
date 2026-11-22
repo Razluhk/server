@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Test\Preview;
 
+use Icewind\Streams\CallbackWrapper;
 use OC\Preview\Imaginary;
 use OCP\Files\File;
 use OCP\Http\Client\IClient;
