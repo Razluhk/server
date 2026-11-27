@@ -23,6 +23,7 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 
 class TeamManager implements ITeamManager {
+	private const SETTING_DASHBOARD_WIDGET_IDS = 'dashboardWidgetIds';
 
 	/** @var ?ITeamResourceProvider[] */
 	private ?array $providers = null;
@@ -88,10 +89,32 @@ class TeamManager implements ITeamManager {
 			return false;
 		}
 
-		$probe = new CircleProbe();
-		$probe->mustBeMember();
+		return $this->getTeamAsMember($teamId, $userId) !== null;
+	}
 
-		return $this->getTeamInternal($teamId, $userId, $probe) !== null;
+	#[\Override]
+	public function isAdminOfTeam(string $teamId, string $userId): bool {
+		return ($this->getTeamAsMember($teamId, $userId)?->getInitiator()->getLevel() ?? Member::LEVEL_NONE) >= Member::LEVEL_ADMIN;
+	}
+
+	#[\Override]
+	public function getDashboardWidgetIds(string $teamId, string $userId): ?array {
+		$widgetIds = json_decode($this->getTeamAsMember($teamId, $userId)?->getSettings()[self::SETTING_DASHBOARD_WIDGET_IDS] ?? 'null');
+
+		return is_array($widgetIds) && array_is_list($widgetIds) ? $widgetIds : null;
+	}
+
+	#[\Override]
+	public function setDashboardWidgetIds(string $teamId, string $userId, ?array $widgetIds): void {
+		if ($this->circlesManager === null || !$this->isAdminOfTeam($teamId, $userId)) {
+			throw new \RuntimeException('Insufficient permissions to change the team dashboard');
+		}
+
+		try {
+			$this->circlesManager->updateSetting($teamId, self::SETTING_DASHBOARD_WIDGET_IDS, $widgetIds === null ? null : json_encode($widgetIds));
+		} catch (\Exception $e) {
+			throw new \RuntimeException('Could not update the team dashboard: ' . $e->getMessage(), 0, $e);
+		}
 	}
 
 	#[\Override]
@@ -137,6 +160,13 @@ class TeamManager implements ITeamManager {
 
 		$provider = $this->getProvider($providerId);
 		return array_map($this->circleToTeam(...), $this->getTeams($provider->getTeamsForResource($resourceId), $userId));
+	}
+
+	private function getTeamAsMember(string $teamId, string $userId): ?Circle {
+		$probe = new CircleProbe();
+		$probe->mustBeMember();
+
+		return $this->getTeamInternal($teamId, $userId, $probe);
 	}
 
 	private function getTeamInternal(string $teamId, string $userId, ?CircleProbe $probe = null): ?Circle {

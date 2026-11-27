@@ -17,6 +17,8 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCS\OCSBadRequestException;
+use OCP\AppFramework\OCS\OCSException;
+use OCP\AppFramework\OCS\OCSForbiddenException;
 use OCP\AppFramework\OCS\OCSNotFoundException;
 use OCP\AppFramework\OCSController;
 use OCP\AppFramework\Services\IAppConfig;
@@ -87,6 +89,12 @@ class DashboardApiController extends OCSController {
 			throw new OCSNotFoundException('Team not found');
 		}
 		return $teamId;
+	}
+
+	private function requireTeamMember(string $teamId): string {
+		$this->validateTeamAccess($teamId);
+
+		return $this->userId ?? throw new OCSNotFoundException('Team not found');
 	}
 
 	/**
@@ -208,7 +216,7 @@ class DashboardApiController extends OCSController {
 			$items = [];
 			foreach ($this->getTeamWidgets($teamId, []) as $id => $widget) {
 				try {
-					$items[$id] = $this->serializeWidget($widget, $widget->getTeamUrl($teamId, $this->userId) ?? $widget->getUrl());
+					$items[$id] = $this->serializeWidget($widget, $widget->getTeamUrl($teamId, $this->userId) ?? $widget->getUrl(), includeButtons: false);
 				} catch (\Throwable $e) {
 					$this->logger->warning('Failed to get dashboard widget metadata for team', [
 						'widget' => $id,
@@ -228,9 +236,62 @@ class DashboardApiController extends OCSController {
 	}
 
 	/**
+	 * Get the shared widget selection of a team
+	 *
+	 * @param string $teamId Team to get the layout for
+	 * @return DataResponse<Http::STATUS_OK, array{widgetIds: ?list<string>, canEdit: bool}, array{}>
+	 * @throws OCSNotFoundException Team not found
+	 * @throws OCSBadRequestException Empty team ID
+	 *
+	 * 200: Team layout returned, `widgetIds` is null when the team uses the automatic defaults
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/teams/{teamId}/layout')]
+	public function getTeamLayout(string $teamId): DataResponse {
+		$userId = $this->requireTeamMember($teamId);
+
+		return new DataResponse([
+			'widgetIds' => $this->teamManager->getDashboardWidgetIds($teamId, $userId),
+			'canEdit' => $this->teamManager->isAdminOfTeam($teamId, $userId),
+		]);
+	}
+
+	/**
+	 * Set the shared widget selection of a team
+	 *
+	 * @param string $teamId Team to set the layout for
+	 * @param ?list<string> $widgetIds Selected widget IDs, or null to restore the automatic defaults
+	 * @return DataResponse<Http::STATUS_OK, array{widgetIds: ?list<string>, canEdit: true}, array{}>
+	 * @throws OCSNotFoundException Team not found
+	 * @throws OCSBadRequestException Empty team ID
+	 * @throws OCSForbiddenException Only team admins can change the layout
+	 *
+	 * 200: Team layout updated
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/teams/{teamId}/layout')]
+	public function setTeamLayout(string $teamId, ?array $widgetIds): DataResponse {
+		$userId = $this->requireTeamMember($teamId);
+		if (!$this->teamManager->isAdminOfTeam($teamId, $userId)) {
+			throw new OCSForbiddenException('Only team admins can change the dashboard');
+		}
+
+		$widgetIds = $widgetIds === null ? null : $this->service->sanitizeTeamLayout($widgetIds);
+		try {
+			$this->teamManager->setDashboardWidgetIds($teamId, $userId, $widgetIds);
+		} catch (\RuntimeException $e) {
+			$this->logger->warning('Failed to save the team dashboard layout', ['team' => $teamId, 'exception' => $e]);
+			throw new OCSException('Could not save the team dashboard layout');
+		}
+
+		return new DataResponse(['widgetIds' => $widgetIds, 'canEdit' => true]);
+	}
+
+	/**
 	 * @return DashboardWidget
 	 */
-	private function serializeWidget(IWidget $widget, ?string $url): array {
+	private function serializeWidget(IWidget $widget, ?string $url, bool $includeButtons = true): array {
 		$options = ($widget instanceof IOptionWidget) ? $widget->getWidgetOptions() : WidgetOptions::getDefault();
 		$data = [
 			'id' => $widget->getId(),
@@ -243,7 +304,7 @@ class DashboardApiController extends OCSController {
 			'item_api_versions' => [],
 			'reload_interval' => 0,
 		];
-		if ($widget instanceof IButtonWidget) {
+		if ($includeButtons && $widget instanceof IButtonWidget) {
 			$data += [
 				'buttons' => array_map(function (WidgetButton $button) {
 					return [
