@@ -302,10 +302,14 @@ class Filesystem {
 		self::$defaultInstance = new View($root);
 		/** @var IEventDispatcher $eventDispatcher */
 		$eventDispatcher = Server::get(IEventDispatcher::class);
-		$eventDispatcher->addListener(FilesystemTornDownEvent::class, function (): void {
-			self::$defaultInstance = null;
-			self::$loaded = false;
-		});
+		// register listeners once per dispatcher instance
+		if (self::$eventDispatcherRef?->get() !== $eventDispatcher) {
+			self::$eventDispatcherRef = \WeakReference::create($eventDispatcher);
+			$eventDispatcher->addListener(FilesystemTornDownEvent::class, function (): void {
+				self::$defaultInstance = null;
+				self::$loaded = false;
+			});
+		}
 
 		self::initMountManager();
 
