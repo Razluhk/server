@@ -24,9 +24,11 @@ use OCA\Files\Collaboration\Resources\ResourceProvider;
 use OCA\Files\ConfigLexicon;
 use OCA\Files\Dashboard\FavoriteWidget;
 use OCA\Files\DirectEditingCapabilities;
+use OCA\Files\Event\LoadFilesApp;
 use OCA\Files\Event\LoadSearchPlugins;
 use OCA\Files\Event\LoadSidebar;
 use OCA\Files\Listener\BeforeAppConfigSetListener;
+use OCA\Files\Listener\LoadFilesAppListener;
 use OCA\Files\Listener\LoadSearchPluginsListener;
 use OCA\Files\Listener\LoadSidebarListener;
 use OCA\Files\Listener\NodeAddedToFavoriteListener;
@@ -47,6 +49,8 @@ use OCA\Files\Sharing\Permission\NodeReadSharePermissionType;
 use OCA\Files\Sharing\Permission\NodeUpdateSharePermissionType;
 use OCA\Files\Sharing\Property\NodeGridViewSharePropertyType;
 use OCA\Files\Sharing\Source\NodeShareSourceType;
+use OCA\Files\Teams\TeamFolderReferenceProvider;
+use OCA\Files\Teams\TeamFolderResourceProvider;
 use OCA\Files_Trashbin\Events\MoveToTrashEvent;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -86,9 +90,8 @@ class Application extends App implements IBootstrap {
 		$context->registerCapability(AdvancedCapabilities::class);
 		$context->registerCapability(DirectEditingCapabilities::class);
 		$context->registerCapability(PublicCapabilities::class);
-
 		$context->registerResourceType(NodeResourceType::class);
-
+		$context->registerEventListener(LoadFilesApp::class, LoadFilesAppListener::class);
 		$context->registerEventListener(LoadSidebar::class, LoadSidebarListener::class);
 		$context->registerEventListener(RenderReferenceEvent::class, RenderReferenceEventListener::class);
 		$context->registerEventListener(BeforeNodeRenamedEvent::class, SyncLivePhotosListener::class);
@@ -111,6 +114,8 @@ class Application extends App implements IBootstrap {
 
 		$context->registerNotifierService(Notifier::class);
 		$context->registerDashboardWidget(FavoriteWidget::class);
+		$context->registerTeamResourceProvider(TeamFolderResourceProvider::class);
+		$context->registerReferenceProvider(TeamFolderReferenceProvider::class);
 
 		$context->registerConfigLexicon(ConfigLexicon::class);
 
