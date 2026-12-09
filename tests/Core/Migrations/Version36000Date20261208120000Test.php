@@ -20,7 +20,6 @@ use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IDBConnection;
 use OCP\Migration\IOutput;
 use OCP\Server;
-use OCP\Snowflake\ISnowflakeGenerator;
 use PHPUnit\Framework\Attributes\Group;
 use Test\TestCase;
 
@@ -122,8 +121,8 @@ class Version36000Date20261208120000Test extends TestCase {
 
 	private function runMigration(IOutput $output, IEventDispatcher $eventDispatcher): void {
 		$migration = new Version36000Date20261208120000(
+			Server::get(IUserDirectory::class),
 			$this->connection,
-			Server::get(ISnowflakeGenerator::class),
 			$eventDispatcher,
 		);
 		$migration->postSchemaChange($output, fn (): SchemaWrapper => new SchemaWrapper(Server::get(Connection::class)), []);
@@ -206,5 +205,21 @@ class Version36000Date20261208120000Test extends TestCase {
 		$this->assertSame($second . '_1', $this->getRow($second)['identifier']);
 		$this->assertSame($third . '_2', $this->getRow($third)['identifier']);
 		$this->assertSame('Other', $this->getRow($other)['display_name']);
+	}
+
+	public function testRenamedUserDoesNotTakeUidOfLaterUser(): void {
+		$first = $this->prefix . '_Dup';
+		$second = $this->prefix . '_dup';
+		$later = $this->prefix . '_dup_1';
+		$this->insertUser($first, null, 'hash');
+		if (!$this->insertUser($second, null, 'hash')) {
+			$this->markTestSkipped('The database does not allow user ids that only differ by case');
+		}
+		$this->insertUser($later, null, 'hash');
+
+		$this->runMigration($this->createMock(IOutput::class), $this->createMock(IEventDispatcher::class));
+
+		$this->assertSame($later, $this->getRow($later)['identifier']);
+		$this->assertSame($second . '_2', $this->getRow($second)['identifier']);
 	}
 }
