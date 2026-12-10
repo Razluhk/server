@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OC\Sharing;
 
 use Exception;
+use NCU\Sharing\Event\PostShareRecipientAddedEvent;
+use NCU\Sharing\Event\PostShareStateUpdatedEvent;
 use NCU\Sharing\Event\SharesDefaultSetEvent;
 use NCU\Sharing\Event\SharesDeletedEvent;
 use NCU\Sharing\Event\SharesUpdatedEvent;
@@ -77,6 +79,7 @@ final readonly class SharingManager implements ISharingManager, IEventListener {
 		private ClockInterface $clock,
 		private IManager $legacySharingManager,
 		private IConfig $config,
+		private PendingShareEvents $pendingEvents,
 	) {
 		$this->randomizer = new Randomizer();
 		$this->l10n = $l10nFactory->get('sharing');
@@ -218,6 +221,7 @@ final readonly class SharingManager implements ISharingManager, IEventListener {
 
 		$this->backend->updateShareState($share->id, $state);
 
+		$previousState = $share->state;
 		$share = new Share(
 			$share->id,
 			$share->owner,
@@ -236,6 +240,8 @@ final readonly class SharingManager implements ISharingManager, IEventListener {
 			'shareId' => $share->id,
 			'state' => $state->value,
 		], 'unified_sharing.share.state_updated');
+
+		$this->pendingEvents->add(new PostShareStateUpdatedEvent($share, $previousState));
 
 		return $share;
 	}
@@ -494,6 +500,8 @@ final readonly class SharingManager implements ISharingManager, IEventListener {
 			'recipientValue' => $recipient->value,
 			'instance' => $recipient->instance ?? 'local',
 		], 'unified_sharing.recipient.added');
+
+		$this->pendingEvents->add(new PostShareRecipientAddedEvent($share, $recipient));
 
 		return $share;
 	}
@@ -895,6 +903,22 @@ final readonly class SharingManager implements ISharingManager, IEventListener {
 	#[\Override]
 	public function getShare(ShareAccessContext $accessContext, string $id): Share {
 		return $this->backend->getShare($accessContext, $id);
+	}
+
+	#[\Override]
+	public function dispatchPendingEvents(): void {
+		if ($this->dbConnection->inTransaction()) {
+			return;
+		}
+
+		foreach ($this->pendingEvents->pull() as $event) {
+			$this->eventDispatcher->dispatchTyped($event);
+		}
+	}
+
+	#[\Override]
+	public function discardPendingEvents(): void {
+		$this->pendingEvents->pull();
 	}
 
 	#[\Override]
