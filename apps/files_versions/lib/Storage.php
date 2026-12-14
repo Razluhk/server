@@ -83,8 +83,7 @@ class Storage {
 		6 => ['intervalEndsAfter' => -1,      'step' => 604800],
 	];
 
-	/** @var Application */
-	private static $application;
+	private static ?Application $application;
 
 	/**
 	 * get the UID of the owner of the file and the path to the file relative to

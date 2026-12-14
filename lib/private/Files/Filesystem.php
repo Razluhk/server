@@ -27,35 +27,20 @@ use OCP\Server;
 use OCP\User\Exceptions\UserNotFoundException;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @psalm-suppress ImpureStaticProperty This class has a reset method
+ */
 class Filesystem {
-	/**
-	 * @psalm-suppress ImpureStaticProperty This class has a reset method
-	 */
 	private static ?Mount\Manager $mounts = null;
 
-	/**
-	 * @psalm-suppress ImpureStaticProperty This class has a reset method
-	 */
 	public static bool $loaded = false;
 
-	/**
-	 * @psalm-suppress ImpureStaticProperty This class has a reset method
-	 */
 	private static ?View $defaultInstance = null;
 
-	/**
-	 * @psalm-suppress ImpureStaticProperty This class has a reset method
-	 */
 	private static ?FilenameValidator $validator = null;
 
-	/**
-	 * @psalm-suppress ImpureStaticProperty This class has a reset method
-	 */
 	private static ?StorageFactory $loader = null;
 
-	/**
-	 * @psalm-suppress ImpureStaticProperty This class has a reset method
-	 */
 	private static bool $logWarningWhenAddingStorageWrapper = true;
 
 	/**
