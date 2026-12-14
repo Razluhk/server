@@ -246,7 +246,6 @@ class Manager {
 		} elseif ($externalShare->getShareType() === IShare::TYPE_GROUP) {
 			try {
 				$this->updateSubShare($externalShare, $user, null, IShare::STATUS_PENDING);
-				$this->eventDispatcher->dispatchTyped(new InvalidateMountCacheEvent($user));
 				$result = true;
 			} catch (Exception $e) {
 				$this->logger->emergency('Could not create sub-share', ['exception' => $e]);
