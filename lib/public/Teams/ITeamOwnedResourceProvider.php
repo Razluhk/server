@@ -65,7 +65,7 @@ interface ITeamOwnedResourceProvider extends ITeamResourceProvider {
 	 * @param TeamFolder|null $folder The team's folder, if available
 	 * @return TeamResource The newly created resource
 	 * @throws \InvalidArgumentException If the action or its arguments are invalid
-	 * @throws \OCP\Files\NotPermittedException If the user is not permitted to create the resource
+	 * @throws \OCP\Common\Exception\NotPermittedException If the user is not permitted to create the resource
 	 * @since 36.0.0
 	 */
 	public function createResourceForAction(string $actionId, string $teamId, string $teamName, string $userId, bool $isAdmin, ?TeamFolder $folder): TeamResource;
