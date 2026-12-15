@@ -354,7 +354,7 @@ class Trashbin implements IEventListener {
 					continue;
 				}
 				if ($owner !== $user) {
-					$this->copyNode($versionNode, $ownerTrashVersions, self::getTrashFilename($v['name'] . '.v' . $v['version'], $timestamp));
+					$this->copyNode($versionNode, $ownerTrashVersions, self::getTrashFilename(basename($ownerPath) . '.v' . $v['version'], $timestamp));
 				}
 				$this->moveNode($versionNode, $userTrashVersions, self::getTrashFilename($filename . '.v' . $v['version'], $timestamp));
 			}
