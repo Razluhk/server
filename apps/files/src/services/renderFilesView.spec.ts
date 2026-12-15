@@ -163,6 +163,14 @@ describe('renderFilesView', () => {
 		expect(window.OCP.Files.Router.query).toMatchObject({ dir: '/Team folder', openfile: 'true' })
 	})
 
+	it.each(['/Team-other', '/Team/../Private'])('keeps navigation to %s inside the embedded root', async (dir) => {
+		mountFilesView(document.createElement('div'), { rootDir: '/Team' })
+		await vi.waitFor(() => expect(window.OCP.Files.Router.query.dir).toBe('/Team'))
+		await window.OCP.Files.Router.goToRoute('filelist', { view: VIEW_ID, fileid: '42' }, { dir })
+		expect(window.OCP.Files.Router.query.dir).toBe('/Team')
+		expect(window.OCP.Files.Router.params.fileid).not.toBe('42')
+	})
+
 	it('does not render the sidebar unless an element is given', () => {
 		const el = document.createElement('div')
 		document.body.appendChild(el)

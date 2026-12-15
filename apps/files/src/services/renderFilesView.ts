@@ -56,6 +56,11 @@ export function renderFilesView(el: HTMLElement, viewId: string, options: Render
 
 	const router = createFilesRouter(createMemoryHistory())
 	router.beforeEach((to) => {
+		const root = options.rootDir
+		const dir = to.query.dir ?? '/'
+		if (root && (typeof dir !== 'string' || dir.split('/').includes('..') || (dir !== root && !dir.startsWith(root === '/' ? root : `${root}/`)))) {
+			return { name: 'filelist', params: { view: viewId, fileid: '' }, query: { dir: root }, replace: true }
+		}
 		if (to.name === 'filelist' && to.params.view !== viewId) {
 			return { name: 'filelist', params: { ...to.params, view: viewId }, query: to.query, hash: to.hash, replace: true }
 		}

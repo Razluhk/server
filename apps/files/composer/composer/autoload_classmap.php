@@ -114,7 +114,5 @@ return array(
     'OCA\\Files\\Sharing\\Property\\NodeGridViewSharePropertyType' => $baseDir . '/../lib/Sharing/Property/NodeGridViewSharePropertyType.php',
     'OCA\\Files\\Sharing\\Source\\NodeShareSourceMetadata' => $baseDir . '/../lib/Sharing/Source/NodeShareSourceMetadata.php',
     'OCA\\Files\\Sharing\\Source\\NodeShareSourceType' => $baseDir . '/../lib/Sharing/Source/NodeShareSourceType.php',
-    'OCA\\Files\\Teams\\TeamFolderReferenceProvider' => $baseDir . '/../lib/Teams/TeamFolderReferenceProvider.php',
-    'OCA\\Files\\Teams\\TeamFolderResourceProvider' => $baseDir . '/../lib/Teams/TeamFolderResourceProvider.php',
     'OCA\\Files\\TokenScopes' => $baseDir . '/../lib/TokenScopes.php',
 );

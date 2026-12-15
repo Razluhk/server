@@ -49,8 +49,6 @@ use OCA\Files\Sharing\Permission\NodeReadSharePermissionType;
 use OCA\Files\Sharing\Permission\NodeUpdateSharePermissionType;
 use OCA\Files\Sharing\Property\NodeGridViewSharePropertyType;
 use OCA\Files\Sharing\Source\NodeShareSourceType;
-use OCA\Files\Teams\TeamFolderReferenceProvider;
-use OCA\Files\Teams\TeamFolderResourceProvider;
 use OCA\Files_Trashbin\Events\MoveToTrashEvent;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -114,8 +112,6 @@ class Application extends App implements IBootstrap {
 
 		$context->registerNotifierService(Notifier::class);
 		$context->registerDashboardWidget(FavoriteWidget::class);
-		$context->registerTeamResourceProvider(TeamFolderResourceProvider::class);
-		$context->registerReferenceProvider(TeamFolderReferenceProvider::class);
 
 		$context->registerConfigLexicon(ConfigLexicon::class);
 
