@@ -15,6 +15,7 @@ use OCA\Files_Sharing\External\Storage as ExternalShareStorage;
 use OCA\Files_Versions\Db\VersionEntity;
 use OCA\Files_Versions\Db\VersionsMapper;
 use OCA\Files_Versions\Service\VersionsService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Constants;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -69,58 +70,35 @@ class VersionsBackend implements IVersionBackend, IDeletableVersionBackend, INee
 			'mimetype' => $file->getMimetype(),
 		];
 
-		$versionsInDB = $this->versionsMapper->findAllVersionsForFileId($fileId);
-		/** @var array<int, array> */
-		$versionsInFS = array_values($this->versionsService->getVersions($user->getUID(), $relativePath));
+		$versionEntities = [];
+		foreach ($this->versionsMapper->findAllVersionsForFileId($fileId) as $versionEntity) {
+			$versionEntities[$versionEntity->getTimestamp()] = $versionEntity;
+		}
 
-		/** @var array<int, array{db: ?VersionEntity, fs: ?mixed}> */
-		$groupedVersions = [];
+		// The version files are the versions, the database only stores their metadata.
+		// Versions created before the metadata was stored have no database entry.
 		$davVersions = [];
-
-		foreach ($versionsInDB as $version) {
-			$revisionId = $version->getTimestamp();
-			$groupedVersions[$revisionId] = $groupedVersions[$revisionId] ?? [];
-			$groupedVersions[$revisionId]['db'] = $version;
-		}
-
-		foreach ([$currentVersion, ...$versionsInFS] as $version) {
-			$revisionId = $version['version'];
-			$groupedVersions[$revisionId] = $groupedVersions[$revisionId] ?? [];
-			$groupedVersions[$revisionId]['fs'] = $version;
-		}
-
-		/** @var array<string, array{db: ?VersionEntity, fs: ?mixed}> $groupedVersions */
-		foreach ($groupedVersions as $versions) {
-			if (empty($versions['db']) && !empty($versions['fs'])) {
-				$versions['db'] = new VersionEntity();
-				$versions['db']->setFileId($fileId);
-				$versions['db']->setTimestamp((int)$versions['fs']['version']);
-				$versions['db']->setSize((int)$versions['fs']['size']);
-				$versions['db']->setMimetype($this->mimeTypeLoader->getId($versions['fs']['mimetype']));
-				$versions['db']->setMetadata([]);
-				$this->versionsMapper->insert($versions['db']);
-			} elseif (!empty($versions['db']) && empty($versions['fs'])) {
-				$this->versionsMapper->delete($versions['db']);
+		foreach ([$currentVersion, ...$this->versionsService->getVersions($user->getUID(), $relativePath)] as $version) {
+			$timestamp = (int)$version['version'];
+			if (isset($davVersions[$timestamp])) {
 				continue;
 			}
-
-			$version = new Version(
-				$versions['db']->getTimestamp(),
-				$versions['db']->getTimestamp(),
+			$versionEntity = $versionEntities[$timestamp] ?? null;
+			$davVersions[$timestamp] = new Version(
+				$timestamp,
+				$timestamp,
 				$file->getName(),
-				$versions['db']->getSize(),
-				$this->mimeTypeLoader->getMimetypeById($versions['db']->getMimetype()),
+				$versionEntity?->getSize() ?? $version['size'],
+				($versionEntity === null ? null : $this->mimeTypeLoader->getMimetypeById($versionEntity->getMimetype())) ?? $version['mimetype'],
 				$relativePath,
 				$file,
 				$this,
 				$user,
-				$versions['db']->getMetadata() ?? [],
+				$versionEntity?->getMetadata() ?? [],
 			);
-
-			array_push($davVersions, $version);
 		}
 
-		return $davVersions;
+		return array_values($davVersions);
 	}
 
 	#[\Override]
@@ -179,11 +157,14 @@ class VersionsBackend implements IVersionBackend, IDeletableVersionBackend, INee
 		}
 
 		$this->versionsService->deleteRevision($version->getSourceFile(), (int)$version->getRevisionId());
-		$versionEntity = $this->versionsMapper->findVersionForFileId(
-			$version->getSourceFile()->getId(),
-			$version->getTimestamp(),
-		);
-		$this->versionsMapper->delete($versionEntity);
+		try {
+			$versionEntity = $this->versionsMapper->findVersionForFileId(
+				$version->getSourceFile()->getId(),
+				$version->getTimestamp(),
+			);
+			$this->versionsMapper->delete($versionEntity);
+		} catch (DoesNotExistException) {
+		}
 	}
 
 	#[\Override]
@@ -274,10 +255,39 @@ class VersionsBackend implements IVersionBackend, IDeletableVersionBackend, INee
 			throw new Forbidden('You cannot update the version\'s metadata because you do not have update permissions on the source file.');
 		}
 
-		$versionEntity = $this->versionsMapper->findVersionForFileId($node->getId(), $revision);
+		try {
+			$versionEntity = $this->versionsMapper->findVersionForFileId($node->getId(), $revision);
+		} catch (DoesNotExistException) {
+			$versionEntity = $this->createVersionEntityForRevision($node, $revision);
+		}
 
 		$versionEntity->setMetadataValue($key, $value);
 		$this->versionsMapper->update($versionEntity);
+	}
+
+	/**
+	 * Create the database entry of a version that has none yet
+	 *
+	 * @throws NotFoundException if the version does not exist
+	 */
+	private function createVersionEntityForRevision(Node $node, int $revision): VersionEntity {
+		if ($revision === $node->getMTime()) {
+			$versionFile = $node;
+		} else {
+			$versionOwner = $this->versionsService->getVersionOwner($node);
+			if ($versionOwner === null) {
+				throw new NotFoundException('No owner found for ' . $node->getPath());
+			}
+			$versionFile = $this->versionsService->getVersionFile($versionOwner[0]->getUID(), $versionOwner[2], $revision);
+		}
+
+		$versionEntity = new VersionEntity();
+		$versionEntity->setFileId($node->getId());
+		$versionEntity->setTimestamp($revision);
+		$versionEntity->setSize($versionFile->getSize());
+		$versionEntity->setMimetype($this->mimeTypeLoader->getId($node->getMimetype()));
+		$versionEntity->setMetadata([]);
+		return $this->versionsMapper->insert($versionEntity);
 	}
 
 	/**

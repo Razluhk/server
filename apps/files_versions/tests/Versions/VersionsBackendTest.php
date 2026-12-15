@@ -184,4 +184,38 @@ class VersionsBackendTest extends TestCase {
 		$this->assertTrue($this->isVersionFileInCache('folder/other.txt.v100'));
 		$this->assertSame([], $this->versionsMapper->findAllVersionsForFileId($file->getId()));
 	}
+
+	private function getVersionEntityTimestamps(File $file): array {
+		return array_map(fn ($entity) => $entity->getTimestamp(), $this->versionsMapper->findAllVersionsForFileId($file->getId()));
+	}
+
+	public function testGetVersionsForFileDoesNotWriteMetadata(): void {
+		$file = $this->userFolder->newFile('listed.txt', 'current');
+		$this->rootFolder->getUserFolder(self::USER)->getParent()->newFolder('files_versions')->newFile('listed.txt.v100', 'old version');
+		$timestamps = $this->getVersionEntityTimestamps($file);
+
+		$versions = $this->backend->getVersionsForFile($this->user, $file);
+
+		$this->assertEqualsCanonicalizing([100, $file->getMTime()], array_map(fn ($version) => $version->getRevisionId(), $versions));
+		$oldVersion = current(array_filter($versions, fn ($version) => $version->getRevisionId() === 100));
+		$this->assertSame(11, $oldVersion->getSize());
+		$this->assertSame('text/plain', $oldVersion->getMimetype());
+		$this->assertSame($timestamps, $this->getVersionEntityTimestamps($file));
+	}
+
+	public function testSetMetadataValueOfVersionWithoutMetadata(): void {
+		$file = $this->userFolder->newFile('named.txt', 'current');
+		$this->rootFolder->getUserFolder(self::USER)->getParent()->newFolder('files_versions')->newFile('named.txt.v100', 'old version');
+
+		$this->backend->setMetadataValue($file, 100, 'label', 'named');
+
+		$versionEntity = $this->versionsMapper->findVersionForFileId($file->getId(), 100);
+		$this->assertSame('named', $versionEntity->getMetadataValue('label'));
+		$this->assertSame(11, $versionEntity->getSize());
+		$oldVersion = current(array_filter(
+			$this->backend->getVersionsForFile($this->user, $file),
+			fn ($version) => $version->getRevisionId() === 100,
+		));
+		$this->assertSame(['label' => 'named'], $oldVersion->getMetadata());
+	}
 }
