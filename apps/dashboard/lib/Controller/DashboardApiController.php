@@ -78,37 +78,28 @@ class DashboardApiController extends OCSController {
 		);
 	}
 
-	private function validateTeamAccess(?string $teamId): ?string {
-		if ($teamId === null) {
-			return null;
-		}
+	private function requireTeamMember(string $teamId): string {
 		if ($teamId === '') {
 			throw new OCSBadRequestException('Empty team ID');
 		}
 		if ($this->userId === null || !$this->teamManager->isMemberOfTeam($teamId, $this->userId)) {
 			throw new OCSNotFoundException('Team not found');
 		}
-		return $teamId;
-	}
-
-	private function requireTeamMember(string $teamId): string {
-		$this->validateTeamAccess($teamId);
-
-		return $this->userId ?? throw new OCSNotFoundException('Team not found');
+		return $this->userId;
 	}
 
 	/**
 	 * @param list<string> $widgetIds
 	 * @return array<string, ITeamWidget>
 	 */
-	private function getTeamWidgets(string $teamId, array $widgetIds): array {
+	private function getTeamWidgets(string $teamId, string $userId, array $widgetIds): array {
 		$widgets = [];
 		foreach ($this->dashboardManager->getWidgets() as $id => $widget) {
 			if (!$widget instanceof ITeamWidget || ($widgetIds !== [] && !in_array($id, $widgetIds, true))) {
 				continue;
 			}
 			try {
-				if ($widget->isEnabledForTeam($teamId, $this->userId)) {
+				if ($widget->isEnabledForTeam($teamId, $userId)) {
 					$widgets[$id] = $widget;
 				}
 			} catch (\Throwable $e) {
@@ -168,12 +159,12 @@ class DashboardApiController extends OCSController {
 	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v2/widget-items')]
 	public function getWidgetItemsV2(array $sinceIds = [], int $limit = 7, array $widgets = [], ?string $teamId = null): DataResponse {
-		$teamId = $this->validateTeamAccess($teamId);
 		$items = [];
 		if ($teamId !== null) {
-			foreach ($this->getTeamWidgets($teamId, $widgets) as $id => $widget) {
+			$userId = $this->requireTeamMember($teamId);
+			foreach ($this->getTeamWidgets($teamId, $userId, $widgets) as $id => $widget) {
 				try {
-					$items[$id] = $widget->getTeamItems($teamId, $this->userId, $sinceIds[$id] ?? null, $limit)->jsonSerialize();
+					$items[$id] = $widget->getTeamItems($teamId, $userId, $sinceIds[$id] ?? null, $limit)->jsonSerialize();
 				} catch (\Throwable $e) {
 					$this->logger->warning('Failed to get dashboard widget items for team', [
 						'widget' => $id,
@@ -212,11 +203,11 @@ class DashboardApiController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/widgets')]
 	public function getWidgets(?string $teamId = null): DataResponse {
 		if ($teamId !== null) {
-			$teamId = $this->validateTeamAccess($teamId);
+			$userId = $this->requireTeamMember($teamId);
 			$items = [];
-			foreach ($this->getTeamWidgets($teamId, []) as $id => $widget) {
+			foreach ($this->getTeamWidgets($teamId, $userId, []) as $id => $widget) {
 				try {
-					$items[$id] = $this->serializeWidget($widget, $widget->getTeamUrl($teamId, $this->userId) ?? $widget->getUrl(), includeButtons: false);
+					$items[$id] = $this->serializeWidget($widget, $widget->getTeamUrl($teamId, $userId) ?? $widget->getUrl(), includeButtons: false);
 				} catch (\Throwable $e) {
 					$this->logger->warning('Failed to get dashboard widget metadata for team', [
 						'widget' => $id,

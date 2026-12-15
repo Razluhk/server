@@ -18,6 +18,7 @@ use OCA\Circles\Model\FederatedUser;
 use OCA\Circles\Model\Member;
 use OCA\Circles\Model\Probes\CircleProbe;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 use OCP\Teams\ITeamFolderProvider;
 use OCP\Teams\ITeamResourceProvider;
 use OCP\Teams\TeamResource;
@@ -35,8 +36,8 @@ class TeamManagerTest extends TestCase {
 		$federatedUser = $this->createMock(FederatedUser::class);
 		$probe = new CircleProbe();
 		$probe->mustBeMember();
-		$circlesManager->expects($this->once())->method('getFederatedUser')
-			->with('user', Member::TYPE_USER)->willReturn($federatedUser);
+		$circlesManager->expects($this->once())->method('getLocalFederatedUser')
+			->with('user')->willReturn($federatedUser);
 		$circlesManager->expects($this->once())->method('startSession')->with($federatedUser);
 		$circlesManager->expects($this->once())->method('getCircle')
 			->with('team', $this->equalTo($probe))->willReturn($this->createMock(Circle::class));
@@ -46,7 +47,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testIsMemberOfTeamReturnsFalseForMissingTeamOrNonMember(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->expects($this->once())->method('getCircle')->willThrowException(new CircleNotFoundException());
 
 		$this->assertFalse($this->createTeamManagerWithCircles($circlesManager)->isMemberOfTeam('team', 'user'));
@@ -58,7 +59,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testGetSharedWithRejectsNonMembers(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willThrowException(new CircleNotFoundException());
 		$provider = $this->createMock(ITeamResourceProvider::class);
 		$provider->expects($this->never())->method('getSharedWith');
@@ -70,7 +71,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testGetSharedWithReturnsResourcesForMembers(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willReturn($this->createMock(Circle::class));
 		$resource = $this->createMock(TeamResource::class);
 		$provider = $this->createMock(ITeamResourceProvider::class);
@@ -92,25 +93,25 @@ class TeamManagerTest extends TestCase {
 
 	public static function adminLevels(): array {
 		return [
-			'member' => [Member::LEVEL_MEMBER, false],
-			'moderator' => [Member::LEVEL_MODERATOR, false],
-			'admin' => [Member::LEVEL_ADMIN, true],
-			'owner' => [Member::LEVEL_OWNER, true],
+			'member' => ['LEVEL_MEMBER', false],
+			'moderator' => ['LEVEL_MODERATOR', false],
+			'admin' => ['LEVEL_ADMIN', true],
+			'owner' => ['LEVEL_OWNER', true],
 		];
 	}
 
 	#[DataProvider('adminLevels')]
-	public function testIsAdminOfTeamUsesInitiatorLevel(int $level, bool $expected): void {
+	public function testIsAdminOfTeamUsesInitiatorLevel(string $level, bool $expected): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
-		$circlesManager->method('getCircle')->willReturn($this->createCircle($level));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getCircle')->willReturn($this->createCircle(constant(Member::class . '::' . $level)));
 
 		$this->assertSame($expected, $this->createTeamManagerWithCircles($circlesManager)->isAdminOfTeam('team', 'user'));
 	}
 
 	public function testIsAdminOfTeamReturnsFalseForNonMember(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willThrowException(new CircleNotFoundException());
 
 		$this->assertFalse($this->createTeamManagerWithCircles($circlesManager)->isAdminOfTeam('team', 'user'));
@@ -130,7 +131,7 @@ class TeamManagerTest extends TestCase {
 	#[DataProvider('dashboardSettings')]
 	public function testGetDashboardWidgetIds(array $settings, ?array $expected): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willReturn($this->createCircle(Member::LEVEL_MEMBER, $settings));
 
 		$this->assertSame($expected, $this->createTeamManagerWithCircles($circlesManager)->getDashboardWidgetIds('team', 'user'));
@@ -138,7 +139,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testGetDashboardWidgetIdsForNonMember(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willThrowException(new CircleNotFoundException());
 
 		$this->assertNull($this->createTeamManagerWithCircles($circlesManager)->getDashboardWidgetIds('team', 'user'));
@@ -146,7 +147,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testSetDashboardWidgetIdsStoresJsonAndUnsetsOnNull(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willReturn($this->createCircle(Member::LEVEL_ADMIN));
 		$stored = [];
 		$circlesManager->expects($this->exactly(2))->method('updateSetting')
@@ -163,7 +164,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testSetDashboardWidgetIdsRequiresAdmin(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willReturn($this->createCircle(Member::LEVEL_MODERATOR));
 		$circlesManager->expects($this->never())->method('updateSetting');
 
@@ -173,7 +174,7 @@ class TeamManagerTest extends TestCase {
 
 	public function testSetDashboardWidgetIdsWrapsBackendFailures(): void {
 		$circlesManager = $this->createCirclesManager();
-		$circlesManager->method('getFederatedUser')->willReturn($this->createMock(FederatedUser::class));
+		$circlesManager->method('getLocalFederatedUser')->willReturn($this->createMock(FederatedUser::class));
 		$circlesManager->method('getCircle')->willReturn($this->createCircle(Member::LEVEL_ADMIN));
 		$circlesManager->method('updateSetting')->willThrowException(new \Exception('boom'));
 
@@ -231,14 +232,15 @@ class TeamManagerTest extends TestCase {
 	}
 
 	private function createTeamManager(bool $hasTeamSupport = false): TeamManager {
-		return new class($this->createMock(Coordinator::class), $this->createMock(IURLGenerator::class), null, $hasTeamSupport, ) extends TeamManager {
+		return new class($this->createMock(Coordinator::class), $this->createMock(IURLGenerator::class), null, $this->createMock(IUserManager::class), $hasTeamSupport) extends TeamManager {
 			public function __construct(
 				Coordinator $bootContext,
 				IURLGenerator $urlGenerator,
 				null $circlesManager,
+				IUserManager $userManager,
 				private bool $hasTeamSupport,
 			) {
-				parent::__construct($bootContext, $urlGenerator, $circlesManager);
+				parent::__construct($bootContext, $urlGenerator, $circlesManager, $userManager);
 			}
 
 			#[\Override]
