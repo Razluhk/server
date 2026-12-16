@@ -11,6 +11,7 @@ namespace Test\Teams;
 
 use OC\AppFramework\Bootstrap\Coordinator;
 use OC\Teams\TeamManager;
+use OCA\Circles\CirclesManager;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\Teams\ITeamFolderProvider;
@@ -18,6 +19,19 @@ use OCP\Teams\ITeamResourceProvider;
 use Test\TestCase;
 
 class TeamManagerTest extends TestCase {
+		public function testGetTeamIdsWithResourceInNavigationWithoutTeamSupport(): void {
+		$this->assertSame([], $this->createTeamManager()->getTeamIdsWithResourceInNavigation('deck', '7'));
+	}
+
+	public function testGetTeamIdsWithResourceInNavigationUsesTheCirclesBackend(): void {
+		$circles = $this->createMock(CirclesManager::class);
+		$circles->expects($this->once())->method('getTeamIdsWithResourceInNavigation')
+			->with('deck', '7')->willReturn(['team-a', 'team-b']);
+		$manager = new TeamManager($this->createMock(Coordinator::class), $this->createMock(IURLGenerator::class), $circles, $this->createMock(IUserManager::class));
+
+		$this->assertSame(['team-a', 'team-b'], $manager->getTeamIdsWithResourceInNavigation('deck', '7'));
+	}
+
 	public function testGetTeamFolderProviderReturnsNullWithoutTeamSupport(): void {
 		$teamManager = $this->createTeamManager();
 
