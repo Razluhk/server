@@ -43,12 +43,11 @@ interface ITeamOwnedResourceProvider extends ITeamResourceProvider {
 	 *
 	 * @param string $teamId ID of the team
 	 * @param string $userId ID of the user requesting the actions
-	 * @param bool $isAdmin Whether the user is a team administrator
 	 * @param TeamFolder|null $folder The team's folder, if available
 	 * @return list<array{id: string, label: string}>
 	 * @since 36.0.0
 	 */
-	public function getCreateActions(string $teamId, string $userId, bool $isAdmin, ?TeamFolder $folder): array;
+	public function getCreateActions(string $teamId, string $userId, ?TeamFolder $folder): array;
 
 	/**
 	 * Create a team-owned resource for the selected action.
@@ -61,12 +60,37 @@ interface ITeamOwnedResourceProvider extends ITeamResourceProvider {
 	 * @param string $teamId ID of the team
 	 * @param string $teamName Display name of the team
 	 * @param string $userId ID of the user creating the resource
-	 * @param bool $isAdmin Whether the user is a team administrator
 	 * @param TeamFolder|null $folder The team's folder, if available
 	 * @return TeamResource The newly created resource
 	 * @throws \InvalidArgumentException If the action or its arguments are invalid
 	 * @throws \OCP\Common\Exception\NotPermittedException If the user is not permitted to create the resource
 	 * @since 36.0.0
 	 */
-	public function createResourceForAction(string $actionId, string $teamId, string $teamName, string $userId, bool $isAdmin, ?TeamFolder $folder): TeamResource;
+	public function createResourceForAction(string $actionId, string $teamId, string $teamName, string $userId, ?TeamFolder $folder): TeamResource;
+
+	/**
+	 * Rename a resource owned by the team.
+	 *
+	 * @param string $teamId ID of the team that owns the resource
+	 * @param string $resourceId Provider-local resource ID
+	 * @param string $userId ID of the authenticated user
+	 * @param string $name New resource name
+	 * @return TeamResource The renamed resource
+	 * @throws \InvalidArgumentException If the name or resource ID is invalid
+	 * @throws \OCP\Common\Exception\NotPermittedException If the operation is not permitted or supported
+	 * @since 36.0.0
+	 */
+	public function renameResource(string $teamId, string $resourceId, string $userId, string $name): TeamResource;
+
+	/**
+	 * Delete a resource owned by the team.
+	 *
+	 * @param string $teamId ID of the team that owns the resource
+	 * @param string $resourceId Provider-local resource ID
+	 * @param string $userId ID of the authenticated user
+	 * @throws \InvalidArgumentException If the resource ID is invalid
+	 * @throws \OCP\Common\Exception\NotPermittedException If the operation is not permitted or supported
+	 * @since 36.0.0
+	 */
+	public function deleteResource(string $teamId, string $resourceId, string $userId): void;
 }
