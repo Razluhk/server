@@ -91,6 +91,17 @@ interface ITeamManager {
 	public function getLocalMembersOfTeam(string $teamId, ?string $userId): array;
 
 	/**
+	 * Returns the user's effective membership level, including inherited membership.
+	 *
+	 * Levels are 1 (member), 4 (moderator), 8 (admin), and 9 (owner).
+	 * Returns null if the user is not a member or the Teams backend is unavailable.
+	 * Callers must check access before exposing the result.
+	 *
+	 * @since 36.0.0
+	 */
+	public function getMembershipLevel(string $userId, string $teamId): ?int;
+
+	/**
 	 * Returns whether the Teams backend is available
 	 *
 	 * @return bool
